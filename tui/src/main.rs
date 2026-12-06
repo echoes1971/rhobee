@@ -1,5 +1,6 @@
 mod api;
 mod app;
+mod config;
 
 use std::{
     error::Error,
@@ -8,6 +9,7 @@ use std::{
 };
 
 use app::App;
+use config::{normalize_language, AppConfig};
 use crossterm::{
     event::{self, Event, KeyEventKind},
     execute,
@@ -16,8 +18,9 @@ use crossterm::{
 use ratatui::{backend::CrosstermBackend, Terminal};
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let config = AppConfig::load_or_create()?;
     let mut terminal = setup_terminal()?;
-    let result = run_app(&mut terminal);
+    let result = run_app(&mut terminal, config);
     let restore_result = restore_terminal(&mut terminal);
 
     result?;
@@ -44,10 +47,21 @@ fn restore_terminal(
     Ok(())
 }
 
-fn run_app(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> io::Result<()> {
-    let base_url =
-        std::env::var("RHOBEE_URL").unwrap_or_else(|_| "http://localhost:1971".to_string());
-    let mut app = App::new(base_url);
+fn run_app(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    mut config: AppConfig,
+) -> io::Result<()> {
+    if let Ok(base_url) = std::env::var("RHOBEE_URL") {
+        config.url = base_url;
+    }
+    if let Ok(language) = std::env::var("RHOBEE_LANGUAGE") {
+        config.language = language;
+    }
+    let mut app = App::new(
+        config.url,
+        config.home_obj_id,
+        normalize_language(&config.language),
+    );
 
     loop {
         terminal.draw(|frame| app.draw(frame))?;

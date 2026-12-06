@@ -127,7 +127,7 @@ Set `BASE_URL=http://localhost:8080/api` to test through Nginx. The script accep
 
 ### Rust TUI
 
-- `tui/` is a standalone REST client; do not share database files or Go packages with the server or Go CLI.
+- `tui/` is a standalone REST client; do not share database files or Go packages with the server or Go CLI. It reads `~/.config/rhobee/rhobee.json` (`url`, `home_obj_id`) and `RHOBEE_URL` overrides the configured URL.
 - Keep HTTP transport and typed response parsing in the API module and terminal state/rendering in the TUI layer.
 - Arbitrary file transfers must preserve bytes: use multipart uploads and stream downloads to disk, not JSON/base64 or whole-file buffering.
 - Do not print passwords or bearer tokens. The current MVP keeps the token in memory; see `tui/PLAN.md` for planned capabilities.

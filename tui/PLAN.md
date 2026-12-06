@@ -14,14 +14,40 @@ Build a standalone Rust terminal client for the ρBee REST API. Keep UI, API tra
 
 ## Follow-up milestones
 
-1. Add object detail views and hierarchical folder navigation.
-2. Add object operations (create, edit, soft-delete) where supported by the REST API.
-3. Add arbitrary binary file upload and download:
+1. **Object details and hierarchical folder navigation — implemented**
+   - Fetch full objects through `/content/{id}` and display their fields.
+   - Browse folder contents through `/nav/children/{id}`, descend into folders, and return to parent folders.
+2. **Startup configuration — implemented**
+   - Load `~/.config/rhobee/rhobee.json` with `url`, `home_obj_id`, and `language`.
+   - Create the file when missing, defaulting to `url="http://localhost:1971/"`, `home_obj_id="-10"`, and `language="en_us"`.
+   - `RHOBEE_URL` and `RHOBEE_LANGUAGE` override configured values; press `h` to open the configured home folder.
+2.1 **Load and display the configured home object after login — implemented**
+   - Fetch the configured object through `/content/{id}`. Display folder contents for folders and details for other object types.
+   - Do not run a search automatically; if loading the home object fails, remain logged in and show the error on the search screen.
+   - Open a folder from its details with `o`.
+3. **Display folder index content and children — implemented**
+   - Fetch children from `/nav/children/{folderId}` and localized index pages from `/nav/{folderId}/indexes`.
+   - Select the index page using `language` from config or `RHOBEE_LANGUAGE`, display its HTML as terminal text, then show the children. The backend omits `DBPage` objects named `index` from the children response.
+   - Default language: `en_us`.
+3.1 **Arrow-key navigation — implemented**
+   - Right opens a selected folder or displays a selected object's content.
+   - Left returns to the parent folder, or back to the prior list from details.
+3.2 **Read-only object rendering — implemented**
+   - Display descriptions as plain multiline text for all types.
+   - DBPage and DBNews show the name as a styled H1, the description when present, then rendered HTML.
+   - DBNote shows the name as a styled H1 followed by its description.
+   - HTML emphasis and links use terminal styles instead of exposing Markdown markers.
+3.3 rhobee.json:
+  - new parameter "language" of 2 characters, i.e. "en" or "it" or "fr" or "de"
+  - when loading indexes, display the correct one comparing only the first 2 letters
+4. Study how to display objects analyzing the react interface in the fe/ folder.
+6. Add object operations (create, edit, soft-delete) where supported by the REST API.
+7. Add arbitrary binary file upload and download:
    - Upload using the backend's multipart form endpoint; stream file bytes rather than loading large files into memory.
    - Download from `/files/{id}/download` directly to a user-selected path, preserving bytes exactly.
    - Handle progress, cancellation, existing destination files, server-provided filenames, and errors without leaving partial files behind.
    - Test with binary fixtures, including empty and larger files, and verify byte-for-byte round trips.
-4. Consider optional named-instance and token persistence after the interactive flow is stable. Protect any saved credentials/tokens with restrictive file permissions.
+8. Consider optional named-instance and token persistence after the interactive flow is stable. Protect any saved credentials/tokens with restrictive file permissions.
 
 ## Design constraints
 
