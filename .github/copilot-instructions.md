@@ -1,167 +1,143 @@
-# Repository overview
+# ρBee Repository Instructions
 
-rhoBee is a three-part headless CMS:
+## Repository overview
 
-- `be/` is the Go REST API and database layer.
-- `fe/` is a Create React App frontend using React 19, React Router, Bootstrap, i18next, and Axios.
-- `client/` is a separate Go CLI module.
-- `tests/` contains Playwright API and browser tests.
-- `docker-compose*.yml` start Nginx, frontend, backend, and MariaDB. Nginx is the public entry point in Docker.
+ρBee is a headless CMS with a Go REST API and database layer (`be/`), a React single-page app (`fe/`), and two independent clients: a Go CLI (`client/`) and an early-stage Rust TUI REST client (`tui/`). `tests/` contains Playwright API/browser tests and k6 load tests. Docker Compose starts the services; Nginx is the public entry point.
 
-The backend and CLI are separate Go modules (`be/go.mod` and `client/go.mod`) and must be built/tested from their own directories. The repository root is not a Go module.
+The backend and Go CLI are separate Go modules (`be/go.mod` and `client/go.mod`); run their commands from their respective directories. The Rust client is a standalone Cargo crate under `tui/`.
 
-# Build and run
+## Build and run
 
-## Full development environment
+### Docker
 
-```bash
+Development stack with hot reload:
+
+```sh
 docker compose -p rprj-ng-dev -f docker-compose.dev.yml up --build
 ```
 
-Development ports are `8081` through Nginx, `3000` for the React dev server, `1971` for the API/Swagger UI, and `3306` for MariaDB.
+Development ports: Nginx `8081`, React dev server `3000`, Go API/Swagger `1971`, MariaDB `3306`. Production-style stack listens on `8080`:
 
-Production-style containers:
-
-```bash
-docker compose -f docker-compose.yml up -d
+```sh
+docker compose -f docker-compose.yml up --build
 docker compose -f docker-compose.yml logs -f
 ```
 
-The production proxy listens on `8080`; the backend is exposed internally on `1971`, and database files are in the `mysql_data` volume.
+### Backend
 
-## Backend
+The server loads `config.json` by default or accepts a config path as its first argument. From `be/`:
 
-The backend uses a JSON config as its first positional argument and defaults to `config.json` if none is supplied:
-
-```bash
-cd be
-go run main.go config_dev.json
+```sh
 go build .
+go run . config_dev.json
+ENABLE_SWAGGER=true go run . config_dev.json
 ```
 
-For Swagger:
+For local database-backed tests, use the SQLite config:
 
-```bash
+```sh
 cd be
-~/go/bin/swag init -g main.go
-ENABLE_SWAGGER=true go run main.go config_dev.json
+go test ./api ./dblayer -args -config ../config_test_sqlite.json
+go test ./api -run '^TestLoginHandler$' -args -config ../config_test_sqlite.json
+go test ./dblayer -run '^TestCRUDDBObject$' -args -config ../config_test_sqlite.json
 ```
 
-`config_dev.json` is intended for Docker and uses the `db` hostname. The test configs use `sqlite3`, PostgreSQL, or MySQL and live in `be/config_test_*.json`.
+Test `TestMain` functions initialize and close their configured database. The MySQL/PostgreSQL test configs require those database services. Config paths above are relative to each test package's working directory.
 
-## Frontend
+### Frontend
 
-```bash
+```sh
 cd fe
-npm install
+npm ci --legacy-peer-deps
 npm start
 npm run build
-```
-
-Frontend runtime configuration is injected through `window.env` and build-time environment variables. When adding a variable used by `src/app.cfg.js`, add it to `public/env-config.js` and `docker-entrypoint.sh` so Docker runtime replacement works.
-
-## CLI
-
-```bash
-cd client
-go mod download
-go build -o rhobee .
-go test ./...
-```
-
-# Tests
-
-## Backend Go tests
-
-Run the backend suite from `be/`:
-
-```bash
-cd be
-go test ./...
-```
-
-Database package tests require a test config:
-
-```bash
-cd be
-go test ./dblayer --config ../config_test_sqlite.json
-go test ./dblayer --config ../config_test_postgresql.json
-go test ./dblayer --config ../config_test_mysql.json
-```
-
-Run one test:
-
-```bash
-cd be
-go test ./dblayer -run TestEnsureDBSchema -config ../config_test_sqlite.json
-go test ./api -run TestLoginHandler -config ../config_test_sqlite.json
-```
-
-Test package `TestMain` functions initialize and tear down the configured database and create temporary test data. SQLite is the simplest local database-backed test target.
-
-## Frontend tests
-
-```bash
-cd fe
 CI=true npm test -- --watchAll=false
 CI=true npm test -- --watchAll=false src/App.test.js
 ```
 
-There is no separate npm lint script. The Create React App build runs its configured lint checks; use `CI=true npm run build` when warnings must fail the check.
+There is no standalone frontend lint script; the Create React App build runs its configured checks. Use `CI=true npm run build` when build warnings should fail the command.
 
-## Playwright tests
+Runtime config is injected through `window.env` and build-time environment variables. When adding a variable used by `src/app.cfg.js`, also update `public/env-config.js` and `docker-entrypoint.sh`.
 
-Start the application first, normally through `docker-compose.dev.yml` or the production compose stack.
+### Go CLI
 
-```bash
-cd tests
-npm install
-BASE_URL=http://localhost:8081 npm test
-npx playwright test specs/api/login.spec.ts
-npx playwright test specs/ui/login.spec.ts
-BASE_URL=http://localhost:8081 npm run test:api
-BASE_URL=http://localhost:8081 npm run test:ui-tests
-npm run test:debug
+```sh
+cd client
+go build -o rhobee .
+go test ./...
 ```
 
-Playwright defaults to `http://localhost:8080`. Set `BASE_URL` for another stack and `API_BASE_URL` for API tests. Its config starts a local server only when `CI` and `SKIP_WEB_SERVER` are unset.
+### Rust TUI
 
-# Architecture and extension conventions
+```sh
+cd tui
+cargo fmt --check
+cargo build --release
+cargo test
+cargo run
+```
 
-## Backend initialization
+Set `RHOBEE_URL` to select the API root. Direct backend URLs use `http://localhost:1971`; a proxy URL may include `/api`, e.g. `RHOBEE_URL=http://localhost:8080/api cargo run`.
 
-`be/main.go` owns startup: load config, apply environment overrides, initialize `dblayer`, ensure the schema and seed data, initialize API globals, register mux routes, and start the HTTP server.
+### Playwright
 
-Database access is centralized through `dblayer.DBRepository`. API handlers normally create a `DBRepository` with the JWT-derived `DBContext` and obtain entities through `GetInstanceByTableName` or `GetInstanceByClassName`; prefer the repository methods over direct SQL in handlers.
+Start the application first, usually with Docker Compose. From `tests/`:
 
-Database entities are polymorphic and registered in `dblayer.InitDBLayer` through `DBEFactory.Register`. Entity constructors define the class name, table name, columns, keys, and foreign keys. Add a new CMS/contact content type by implementing it in the appropriate `schema_*.go` file and registering its constructor in `dblayer/dblayer.go`; class names are used for lightweight object resolution and table names for storage.
+```sh
+npm ci
+npx playwright test
+npx playwright test specs/api/login.spec.ts
+npx playwright test specs/ui/login.spec.ts
+```
 
-The database layer supports MySQL, PostgreSQL, and SQLite. SQL generation in `dblayer/dblayer.go` and repository placeholder handling contain engine-specific branches, so changes to schema or query construction must preserve all three engines. PostgreSQL also uses table inheritance for DBObject subclasses.
+Playwright defaults to `http://localhost:8080`. Set `BASE_URL` for another stack and `API_BASE_URL` for API tests; for example, dev mode uses `BASE_URL=http://localhost:8081` through Nginx or `http://localhost:3000` for the frontend directly, and `API_BASE_URL=http://localhost:1971`.
 
-## Frontend data model
+### k6
 
-`fe/src/App.js` is the route and access-control root. Protected routes check the JWT helpers in `sitenavigation_utils.js`, while `fe/src/axios.js` attaches `Bearer` tokens and redirects expired sessions to `/login`.
+Start the backend with SQLite (`cd be && go run . config_test_sqlite.json`), then from the repository root run the ping test in Docker on Linux:
 
-Frontend object types mirror backend entity types: generic object behavior is in `dbobjects/DBObject.js`, and specialized content modules are `DBPage.js`, `DBNews.js`, `DBFile.js`, and so on. Keep CRUD/list/view behavior in the matching `DB*.js` module rather than in generic page components.
+```sh
+docker run --rm --network host \
+  -v "$PWD/tests/k6:/work:ro" -w /work \
+  -e BASE_URL=http://localhost:1971 \
+  grafana/k6:latest run ping.js
+```
 
-The API endpoint is provided by `app_cfg.endpoint`; do not add component-local base URLs. UI copy belongs in `fe/src/locales/{en,it,de,fr}/translation.json` and error copy in the corresponding `errors.json`.
+Set `BASE_URL=http://localhost:8080/api` to test through Nginx. The script accepts `K6_VUS`, `RAMP_UP`, `HOLD`, `RAMP_DOWN`, and `SLEEP_SECONDS`; pass values to the container with `-e`, such as `-e K6_VUS=25 -e HOLD=3m`.
 
-## Plugin system
+## Architecture and conventions
 
-Plugins live in `fe/src/plugins/<plugin-name>/` and are auto-discovered only when `<plugin-name>/Register.js` exports a registration function. `Register.js` calls `registerPlugin` and may supply routes, menu items, view/edit components, icon mappings, translations, group restrictions, and lifecycle hooks.
+### Backend and database
 
-Do not add a plugin registry import to `App.js` manually; the plugin index discovers `Register.js` files with `require.context`.
+- `be/main.go` loads config, applies environment overrides, initializes the database/entity factory/schema/seed data and API globals, registers Gorilla Mux routes, then starts the server.
+- API handlers live in `be/api/`; database access is centralized through `dblayer.DBRepository`. Authenticated handlers should derive `DBContext` from JWT claims and use repository methods rather than direct SQL.
+- Entities are polymorphic prototypes registered in `dblayer.InitDBLayer` through `DBEFactory.Register`. Constructors define class/table names, columns, keys, and foreign keys. Add a content type in the appropriate `schema_*.go` file and register it in `dblayer/dblayer.go`.
+- `DBObject` is the shared base for owner/group/public permissions and parent-child relationships. Entity lifecycle hooks (`beforeInsert`, `afterInsert`, `beforeUpdate`, `afterUpdate`, `beforeDelete`, `afterDelete`) hold entity-specific behavior; deletes are soft by default.
+- Object IDs are 16-character hex strings; API input may use an 18-character dashed form. Permissions use the nine-character owner/group/other format, e.g. `rwxr-x---`; preserve `DBContext` group checks and parent inheritance.
+- SQL must remain portable across MySQL, PostgreSQL, and SQLite. Use repository placeholder handling and existing engine-specific branches. PostgreSQL uses table inheritance for DBObject subclasses.
+- `db/*.sql` provides sorted MariaDB initialization scripts; runtime schema changes also go through `dblayer.EnsureDBSchema` and entity definitions.
+- API responses and errors follow existing response structs/maps and `RespondSimpleError`/`Err*` helpers. Uploads use multipart requests; file storage paths are based on configured root and files directories.
 
-## IDs, permissions, and database naming
+### Frontend and plugins
 
-Most persistent object IDs are 16-character hex IDs generated by the backend. The database layer carries permissions and owner/group metadata on DBObjects; preserve the existing Unix-like `permissions` strings and the `DBContext` group checks.
+- `fe/src/App.js` is the route/access root. `sitenavigation_utils.js` contains token/role helpers; the shared Axios client in `fe/src/axios.js` adds bearer tokens and handles expired sessions.
+- Frontend entity modules in `fe/src/dbobjects/` mirror backend entity types. Keep entity-specific view/edit/list behavior in the matching module; shared navigation/content behavior belongs in the existing shared components.
+- UI strings belong in `fe/src/locales/{en,it,de,fr}/translation.json` and errors in the corresponding `errors.json`.
+- Plugins live in `fe/src/plugins/<plugin-name>/`. A plugin is auto-discovered when its `Register.js` exports a registration function; register routes, menu items, components, icons, translations, and group restrictions there. Register corresponding backend entities in `dblayer.InitDBLayer`.
 
-The table prefix is configurable, and `TablePrefix` is normalized for the runtime DB schema name. The SQL initial seed is `db/00_initial.sql`; runtime schema updates also go through `dblayer.EnsureDBSchema` and entity definitions.
+### Rust TUI
 
-# Product direction
+- `tui/` is a standalone REST client; do not share database files or Go packages with the server or Go CLI.
+- Keep HTTP transport and typed response parsing in the API module and terminal state/rendering in the TUI layer.
+- Arbitrary file transfers must preserve bytes: use multipart uploads and stream downloads to disk, not JSON/base64 or whole-file buffering.
+- Do not print passwords or bearer tokens. The current MVP keeps the token in memory; see `tui/PLAN.md` for planned capabilities.
 
-Keep these as future product context; they are not a request to start implementation without a specific task:
+### Tests and style
 
-- A Rust TUI client is a planned companion to the React app, with login, search, document creation, and file upload/download. Reuse the backend API and existing object/auth conventions where practical.
-- Improve the React app's responsive, reactive feel and usability, especially on mobile. Document edit screens expose many required parameters; make their presentation less cluttered on small screens without assuming fields can be removed.
-- Whether mobile usability warrants a separate web app is undecided. Discuss the trade-offs before introducing a second frontend or duplicating UI behavior.
+- Backend Go tests require their package `TestMain` setup and a database config; SQLite is the local default for database-backed test runs.
+- The Playwright project is separate from the React package and is configured in `tests/playwright.config.ts`.
+- Format Go with `gofmt`; use the React build for configured frontend lint checks. Follow the project’s conventional commit prefixes (`feat:`, `fix:`, `docs:`).
+
+## Product context
+
+The Rust TUI is an in-progress companion client; its scope and milestones are tracked in `tui/PLAN.md`. Keep it REST-only and support arbitrary binary file transfers as planned. Improve the existing React app’s responsive/mobile usability without removing required edit fields. Discuss trade-offs before introducing a second web frontend or duplicating UI behavior.

@@ -36,6 +36,35 @@ tests/
 
 ## Running Tests
 
+### k6 ping load test
+
+Start the backend with SQLite:
+
+```bash
+cd be
+go run . config_test_sqlite.json
+```
+
+In another terminal from the repository root, run k6 in Docker with host networking (Linux):
+
+```bash
+docker run --rm --network host \
+  -v "$PWD/tests/k6:/work:ro" -w /work \
+  -e BASE_URL=http://localhost:1971 \
+  grafana/k6:latest run ping.js
+# Through the Nginx proxy:
+docker run --rm --network host \
+  -v "$PWD/tests/k6:/work:ro" -w /work \
+  -e BASE_URL=http://localhost:8080/api \
+  grafana/k6:latest run ping.js
+# Scale the virtual users or shorten the profile:
+docker run --rm --network host \
+  -v "$PWD/tests/k6:/work:ro" -w /work \
+  -e BASE_URL=http://localhost:1971 \
+  -e K6_VUS=25 -e RAMP_UP=1m -e HOLD=3m -e RAMP_DOWN=30s \
+  grafana/k6:latest run ping.js
+```
+
 - **Run all tests:**
   ```bash
   npm test
