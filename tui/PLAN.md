@@ -19,7 +19,7 @@ Build a standalone Rust terminal client for the ρBee REST API. Keep UI, API tra
    - Browse folder contents through `/nav/children/{id}`, descend into folders, and return to parent folders.
 2. **Startup configuration — implemented**
    - Load `~/.config/rhobee/rhobee.json` with `url`, `home_obj_id`, and `language`.
-   - Create the file when missing, defaulting to `url="http://localhost:1971/"`, `home_obj_id="-10"`, and `language="en_us"`.
+   - Create the file when missing, defaulting to `url="http://localhost:1971/"`, `home_obj_id="-10"`, and `language="en"`.
    - `RHOBEE_URL` and `RHOBEE_LANGUAGE` override configured values; press `h` to open the configured home folder.
 2.1 **Load and display the configured home object after login — implemented**
    - Fetch the configured object through `/content/{id}`. Display folder contents for folders and details for other object types.
@@ -28,7 +28,7 @@ Build a standalone Rust terminal client for the ρBee REST API. Keep UI, API tra
 3. **Display folder index content and children — implemented**
    - Fetch children from `/nav/children/{folderId}` and localized index pages from `/nav/{folderId}/indexes`.
    - Select the index page using `language` from config or `RHOBEE_LANGUAGE`, display its HTML as terminal text, then show the children. The backend omits `DBPage` objects named `index` from the children response.
-   - Default language: `en_us`.
+   - Default language: `en`.
 3.1 **Arrow-key navigation — implemented**
    - Right opens a selected folder or displays a selected object's content.
    - Left returns to the parent folder, or back to the prior list from details.
@@ -37,9 +37,9 @@ Build a standalone Rust terminal client for the ρBee REST API. Keep UI, API tra
    - DBPage and DBNews show the name as a styled H1, the description when present, then rendered HTML.
    - DBNote shows the name as a styled H1 followed by its description.
    - HTML emphasis and links use terminal styles instead of exposing Markdown markers.
-3.3 rhobee.json:
-  - new parameter "language" of 2 characters, i.e. "en" or "it" or "fr" or "de"
-  - when loading indexes, display the correct one comparing only the first 2 letters
+3.3 **Two-character language setting — implemented**
+   - Use a two-character `language` value in `rhobee.json` and `RHOBEE_LANGUAGE` (e.g. `en`, `it`, `fr`, or `de`); default to `en`.
+   - When selecting a folder index, compare only the first two characters of the requested and index languages. Existing locale values such as `en_us` are normalized to `en`.
 4. Study how to display objects analyzing the react interface in the fe/ folder.
 6. Add object operations (create, edit, soft-delete) where supported by the REST API.
 7. Add arbitrary binary file upload and download:

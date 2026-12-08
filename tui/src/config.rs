@@ -26,12 +26,16 @@ impl Default for AppConfig {
 }
 
 fn default_language() -> String {
-    "en_us".to_string()
+    "en".to_string()
 }
 
 pub fn normalize_language(language: &str) -> String {
-    let locale = language.trim().split(['.', '@']).next().unwrap_or_default();
-    locale.replace('-', "_").to_ascii_lowercase()
+    language
+        .trim()
+        .chars()
+        .take(2)
+        .collect::<String>()
+        .to_ascii_lowercase()
 }
 
 impl AppConfig {
@@ -79,18 +83,23 @@ impl AppConfig {
     }
 
     fn parse(contents: &str, path: &Path) -> io::Result<Self> {
-        serde_json::from_str(contents).map_err(|error| {
+        let mut config: Self = serde_json::from_str(contents).map_err(|error| {
             io::Error::new(
                 ErrorKind::InvalidData,
                 format!("Invalid config at {}: {error}", path.display()),
             )
-        })
+        })?;
+        config.language = normalize_language(&config.language);
+        Ok(config)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, path::PathBuf};
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+    };
 
     use super::AppConfig;
 
@@ -103,7 +112,7 @@ mod tests {
         let created = AppConfig::load_or_create_at(&path).unwrap();
         assert_eq!(created.url, "http://localhost:1971/");
         assert_eq!(created.home_obj_id, "-10");
-        assert_eq!(created.language, "en_us");
+        assert_eq!(created.language, "en");
 
         let saved: AppConfig = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved.url, created.url);
@@ -115,7 +124,8 @@ mod tests {
 
     #[test]
     fn normalizes_language_locale() {
-        assert_eq!(super::normalize_language("EN-US.UTF-8"), "en_us");
+        assert_eq!(super::normalize_language("EN-US.UTF-8"), "en");
+        assert_eq!(super::normalize_language("it_it"), "it");
     }
 
     #[test]
@@ -123,6 +133,16 @@ mod tests {
         let config: AppConfig =
             serde_json::from_str(r#"{"url":"http://localhost:1971/","home_obj_id":"-10"}"#)
                 .unwrap();
-        assert_eq!(config.language, "en_us");
+        assert_eq!(config.language, "en");
+    }
+
+    #[test]
+    fn normalizes_legacy_locale_in_config() {
+        let config = AppConfig::parse(
+            r#"{"url":"http://localhost:1971/","home_obj_id":"-10","language":"en_us"}"#,
+            Path::new("config.json"),
+        )
+        .unwrap();
+        assert_eq!(config.language, "en");
     }
 }

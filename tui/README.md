@@ -25,14 +25,14 @@ On first start, the client creates `~/.config/rhobee/rhobee.json` with defaults:
 {
   "url": "http://localhost:1971/",
   "home_obj_id": "-10",
-  "language": "en_us"
+  "language": "en"
 }
 ```
 
-Edit `url`, `home_obj_id`, and `language` there to configure the instance, home folder, and preferred index language. `RHOBEE_URL` and `RHOBEE_LANGUAGE` override the configured values for one run; the URL should be the API root:
+Edit `url`, `home_obj_id`, and the two-character `language` code (`en`, `it`, `fr`, or `de`) there to configure the instance, home folder, and preferred index language. `RHOBEE_URL` and `RHOBEE_LANGUAGE` override the configured values for one run; the URL should be the API root:
 
 ```sh
-RHOBEE_URL=https://rhobee.example.com/api RHOBEE_LANGUAGE=en_us cargo run
+RHOBEE_URL=https://rhobee.example.com/api RHOBEE_LANGUAGE=en cargo run
 ```
 
 In the login screen, edit the API URL if needed, enter your username and password, and press Enter. The password is masked and the session token is kept in memory. After login, the client opens the configured home folder, showing its index content for the selected language followed by its children; non-folder home objects open in details. It does not run a search automatically. If the home object cannot be loaded, the client remains logged in and reports the error in the search screen.
